@@ -1,0 +1,61 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "A-Parser",
+        "description": "Вкажіть URL сервера A-Parser (наприклад http://192.168.1.10:9091), пароль API (необов’язково) та інтервал опитування.",
+        "data": {
+          "url": "URL сервера",
+          "password": "Пароль API",
+          "scan_interval": "Інтервал опитування (секунди)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Не вдалося з’єднатися з сервером або API не відповів pong.",
+      "invalid_auth": "Невірний пароль або доступ заборонено.",
+      "invalid_url": "URL має починатися з http:// або https://",
+            "invalid_scan_interval": "Інтервал опитування — не менше 1 секунди."
+    },
+    "abort": {
+      "already_configured": "Цей сервер A-Parser уже налаштовано."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Параметри A-Parser",
+        "data": {
+          "scan_interval": "Інтервал опитування (секунди)"
+        }
+      }
+    },
+    "error": {
+      "invalid_scan_interval": "Інтервал опитування — не менше 1 секунди."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "connected": {
+        "name": "З’єднання"
+      }
+    },
+    "sensor": {
+      "version_info": {
+        "name": "Версія"
+      },
+      "active_tasks_count": {
+        "name": "Активні завдання"
+      },
+      "task": {
+        "name": "Завдання {task_id}"
+      }
+    },
+    "button": {
+      "update": {
+        "name": "Оновити",
+        "description": "Завантажує останню збірку A-Parser і перезапускає сервіс (може тривати 1–3 хвилини)."
+      }
+    }
+  }
+}
