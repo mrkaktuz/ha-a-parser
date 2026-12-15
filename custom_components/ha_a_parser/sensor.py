@@ -2,21 +2,151 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import (
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.const import PERCENTAGE, EntityCategory
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import AParserCoordinator
-from .helpers import a_parser_device_info
+from .helpers import AParserEntity, setup_dynamic_entities
 
 STATS_MAX_LEN = 500
+
+# server.info fields copied to the Version sensor attributes.
+INFO_ATTRS = (
+    "tasksInQueue",
+    "workingTasks",
+    "activeThreads",
+    "activeProxyCheckerThreads",
+    "parsersCount",
+    "pid",
+    "engine",
+)
+
+
+def _info(data: dict[str, Any]) -> dict[str, Any]:
+    info = data.get("info")
+    return info if isinstance(info, dict) else {}
+
+
+def _status_bar(data: dict[str, Any]) -> dict[str, Any]:
+    bar = _info(data).get("statusBar")
+    return bar if isinstance(bar, dict) else {}
+
+
+@dataclass(frozen=True, kw_only=True)
+class AParserSensorDescription(SensorEntityDescription):
+    """Sensor read from coordinator data."""
+
+    value_fn: Callable[[dict[str, Any]], Any]
+    attrs_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
+
+
+def _proxies(data: dict[str, Any]) -> dict[str, Any] | None:
+    p = data.get("proxies")
+    return p if isinstance(p, dict) else None
+
+
+def _completed(data: dict[str, Any]) -> dict[str, Any] | None:
+    c = data.get("completed")
+    return c if isinstance(c, dict) else None
+
+
+def _scheduler(data: dict[str, Any]) -> dict[str, Any] | None:
+    s = data.get("scheduler")
+    return s if isinstance(s, dict) else None
+
+
+SENSORS: tuple[AParserSensorDescription, ...] = (
+    AParserSensorDescription(
+        key="active_threads",
+        translation_key="active_threads",
+        icon="mdi:cog-transfer",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: _info(d).get("activeThreads"),
+    ),
+    AParserSensorDescription(
+        key="proxy_checker_threads",
+        translation_key="proxy_checker_threads",
+        icon="mdi:server-network",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: _info(d).get("activeProxyCheckerThreads"),
+    ),
+    AParserSensorDescription(
+        key="server_working_tasks",
+        translation_key="server_working_tasks",
+        icon="mdi:play-circle-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: _info(d).get("workingTasks"),
+    ),
+    AParserSensorDescription(
+        key="tasks_in_queue",
+        translation_key="tasks_in_queue",
+        icon="mdi:tray-full",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: _info(d).get("tasksInQueue"),
+    ),
+    AParserSensorDescription(
+        key="parsers_count",
+        translation_key="parsers_count",
+        icon="mdi:puzzle-outline",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: _info(d).get("parsersCount"),
+    ),
+    AParserSensorDescription(
+        key="load",
+        translation_key="load",
+        icon="mdi:gauge",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: _status_bar(d).get("load"),
+        attrs_fn=lambda d: {"state": _status_bar(d).get("state")},
+    ),
+    AParserSensorDescription(
+        key="proxies_alive",
+        translation_key="proxies_alive",
+        icon="mdi:shield-check-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: (_proxies(d) or {}).get("alive"),
+        attrs_fn=lambda d: {
+            "total": (_proxies(d) or {}).get("total"),
+            "active_checkers": (_proxies(d) or {}).get("active_checkers"),
+            "checkers": (_proxies(d) or {}).get("checkers"),
+        },
+    ),
+    AParserSensorDescription(
+        key="completed_tasks",
+        translation_key="completed_tasks",
+        icon="mdi:check-circle-outline",
+        value_fn=lambda d: (_completed(d) or {}).get("total"),
+        attrs_fn=lambda d: {"last": (_completed(d) or {}).get("last")},
+    ),
+    AParserSensorDescription(
+        key="scheduler_active",
+        translation_key="scheduler_active",
+        icon="mdi:calendar-clock",
+        value_fn=lambda d: (
+            None
+            if _scheduler(d) is None
+            else sum(1 for s in _scheduler(d).values() if s.get("active"))
+        ),
+        attrs_fn=lambda d: {
+            "total": None if _scheduler(d) is None else len(_scheduler(d)),
+            "schedules": list((_scheduler(d) or {}).values()),
+        },
+    ),
+)
 
 
 async def async_setup_entry(
@@ -26,65 +156,72 @@ async def async_setup_entry(
 ) -> None:
     """Set up sensors and dynamic task sensors."""
     coordinator: AParserCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
-    reg = er.async_get(hass)
-    bucket: dict[str, Any] = hass.data[DOMAIN][entry.entry_id]
-    task_map: dict[str, AParserTaskSensor] = bucket["task_entity_objects"]
 
-    async def _async_sync_task_entities() -> None:
-        data = coordinator.data or {}
-        tasks: dict[str, Any] = data.get("tasks") or {}
-        current = set(tasks)
+    entities: list[SensorEntity] = [
+        AParserVersionSensor(coordinator, entry),
+        AParserActiveTasksCountSensor(coordinator, entry),
+    ]
+    entities += [AParserInfoSensor(coordinator, entry, d) for d in SENSORS]
+    async_add_entities(entities)
 
-        for uid in list(task_map):
-            if uid not in current:
-                sensor = task_map.pop(uid)
-                entity_id = reg.async_get_entity_id(
-                    "sensor", DOMAIN, sensor.unique_id
-                )
-                if entity_id:
-                    reg.async_remove(entity_id)
-
-        to_add: list[AParserTaskSensor] = []
-        for uid in current:
-            if uid not in task_map:
-                sens = AParserTaskSensor(coordinator, entry, uid)
-                task_map[uid] = sens
-                to_add.append(sens)
-        if to_add:
-            async_add_entities(to_add)
-
-    await _async_sync_task_entities()
-
-    @callback
-    def _on_coordinator_update() -> None:
-        hass.async_create_task(_async_sync_task_entities())
-
-    coordinator.async_add_listener(_on_coordinator_update)
-
-    async_add_entities(
-        [
-            AParserVersionSensor(coordinator, entry),
-            AParserActiveTasksCountSensor(coordinator, entry),
-        ]
+    setup_dynamic_entities(
+        hass,
+        entry,
+        coordinator,
+        async_add_entities,
+        domain="sensor",
+        key_prefix="task_",
+        current_ids=lambda d: d.get("task_ids") if d.get("tasks_ok") else None,
+        factory=lambda uid: AParserTaskSensor(coordinator, entry, uid),
     )
 
 
-class AParserVersionSensor(CoordinatorEntity[dict], SensorEntity):
-    """Current server version and channel info."""
+class AParserInfoSensor(AParserEntity, SensorEntity):
+    """Sensor described by AParserSensorDescription."""
 
-    _attr_has_entity_name = True
+    entity_description: AParserSensorDescription
+    # Large attributes that change often: keep them out of the recorder.
+    _unrecorded_attributes = frozenset({"checkers", "schedules", "last"})
+
+    def __init__(self, coordinator, entry, description: AParserSensorDescription) -> None:
+        super().__init__(coordinator, entry, description.key)
+        self.entity_description = description
+        # Stable Latin entity_id regardless of UI language.
+        self.entity_id = f"sensor.a_parser_{description.key}"
+
+    @property
+    def native_value(self) -> Any:
+        data = self.coordinator.data or {}
+        if not data.get("connected"):
+            return None
+        return self.entity_description.value_fn(data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        fn = self.entity_description.attrs_fn
+        data = self.coordinator.data or {}
+        if fn is None or not data.get("connected"):
+            return None
+        return fn(data)
+
+
+class AParserVersionSensor(AParserEntity, SensorEntity):
+    """Current server version; channel versions and server.info in attributes."""
+
     _attr_translation_key = "version_info"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    # Fast-changing counters: separate sensors record them.
+    _unrecorded_attributes = frozenset(
+        {"tasksInQueue", "workingTasks", "activeThreads", "activeProxyCheckerThreads", "pid"}
+    )
 
-    def __init__(self, coordinator: AParserCoordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_version_info"
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator, entry, "version_info")
 
     @property
     def native_value(self) -> str | None:
-        data = self.coordinator.data
-        if not data or not data.get("connected"):
+        data = self.coordinator.data or {}
+        if not data.get("connected"):
             return None
         ver = data.get("server_version")
         return str(ver) if ver is not None else None
@@ -97,102 +234,70 @@ class AParserVersionSensor(CoordinatorEntity[dict], SensorEntity):
             "stable": ch.get("stable"),
             "beta": ch.get("beta"),
             "alpha": ch.get("alpha"),
+            "api": "v2",
         }
-        info = data.get("info")
-        if isinstance(info, dict):
-            for key in (
-                "tasksInQueue",
-                "workingTasks",
-                "activeThreads",
-                "pid",
-            ):
-                if key in info:
-                    attrs[key] = info[key]
+        info = _info(data)
+        for key in INFO_ATTRS:
+            if key in info:
+                attrs[key] = info[key]
+        lic = info.get("license")
+        if isinstance(lic, str):
+            attrs["license"] = lic[:32]  # only the type, e.g. "enterprise"
+        if "canEditJS" in info:
+            attrs["canEditJS"] = bool(info["canEditJS"])
         return attrs
 
-    @property
-    def device_info(self) -> Any:
-        return a_parser_device_info(
-            self._entry,
-            self.coordinator.data.get("server_version")
-            if self.coordinator.data
-            else None,
-        )
 
+class AParserActiveTasksCountSensor(AParserEntity, SensorEntity):
+    """Number of tasks in the active queue (unknown while the list is unknown)."""
 
-class AParserActiveTasksCountSensor(CoordinatorEntity[dict], SensorEntity):
-    """Number of active tasks."""
-
-    _attr_has_entity_name = True
     _attr_translation_key = "active_tasks_count"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, coordinator: AParserCoordinator, entry: ConfigEntry) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_active_tasks_count"
+    def __init__(self, coordinator, entry) -> None:
+        super().__init__(coordinator, entry, "active_tasks_count")
 
     @property
     def native_value(self) -> int | None:
-        data = self.coordinator.data
-        if not data or not data.get("connected"):
+        data = self.coordinator.data or {}
+        if not data.get("connected") or not data.get("tasks_ok"):
             return None
         return len(data.get("task_ids") or [])
 
-    @property
-    def device_info(self) -> Any:
-        return a_parser_device_info(
-            self._entry,
-            self.coordinator.data.get("server_version")
-            if self.coordinator.data
-            else None,
-        )
 
+class AParserTaskSensor(AParserEntity, SensorEntity):
+    """One active task."""
 
-class AParserTaskSensor(CoordinatorEntity[dict], SensorEntity):
-    """One active task state."""
+    _attr_translation_key = "task"
 
-    _attr_has_entity_name = True
-
-    def __init__(
-        self, coordinator: AParserCoordinator, entry: ConfigEntry, task_uid: str
-    ) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
+    def __init__(self, coordinator, entry, task_uid: str) -> None:
+        super().__init__(coordinator, entry, f"task_{task_uid}")
         self._task_uid = task_uid
-        self._attr_unique_id = f"{entry.entry_id}_task_{task_uid}"
-        self._attr_translation_key = "task"
         self._attr_translation_placeholders = {"task_id": task_uid}
+
+    def _task(self) -> dict[str, Any] | None:
+        data = self.coordinator.data or {}
+        if not data.get("tasks_ok"):
+            return None
+        task = (data.get("tasks") or {}).get(self._task_uid)
+        return task if isinstance(task, dict) else None
 
     @property
     def native_value(self) -> str | None:
-        task = (self.coordinator.data or {}).get("tasks", {}).get(self._task_uid)
-        if not task:
+        task = self._task()
+        if not task or task.get("status") is None:
             return None
-        status = task.get("status")
-        return str(status) if status is not None else None
+        return str(task["status"])
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        task = (self.coordinator.data or {}).get("tasks", {}).get(self._task_uid)
-        if not task or not isinstance(task, dict):
+        task = self._task()
+        if not task:
             return {}
-        attrs: dict[str, Any] = {}
-        state = task.get("state")
-        if isinstance(state, dict):
-            attrs.update(state)
+        attrs: dict[str, Any] = {"task_id": int(self._task_uid)}
+        attrs.update(task.get("state") or {})
+        attrs["parsers"] = list(task.get("parsers") or [])
         stats = task.get("stats")
-        if isinstance(stats, str):
-            attrs["stats"] = (
-                stats if len(stats) <= STATS_MAX_LEN else stats[:STATS_MAX_LEN] + "…"
-            )
+        if isinstance(stats, str) and stats:
+            attrs["stats"] = stats if len(stats) <= STATS_MAX_LEN else stats[:STATS_MAX_LEN] + "…"
         return attrs
-
-    @property
-    def device_info(self) -> Any:
-        return a_parser_device_info(
-            self._entry,
-            self.coordinator.data.get("server_version")
-            if self.coordinator.data
-            else None,
-        )

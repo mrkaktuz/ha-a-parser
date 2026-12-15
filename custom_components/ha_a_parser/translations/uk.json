@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "A-Parser",
-        "description": "Вкажіть URL сервера A-Parser (наприклад http://192.168.1.10:9091), пароль API (необов’язково) та інтервал опитування.",
+        "description": "Вкажіть URL сервера A-Parser (наприклад http://192.168.1.10:9091), пароль API та інтервал опитування. Потрібна ліцензія Enterprise (API v2).",
         "data": {
           "url": "URL сервера",
           "password": "Пароль API",
@@ -12,10 +12,11 @@
       }
     },
     "error": {
-      "cannot_connect": "Не вдалося з’єднатися з сервером або API не відповів pong.",
+      "cannot_connect": "Не вдалося з’єднатися з API v2 сервера.",
       "invalid_auth": "Невірний пароль або доступ заборонено.",
       "invalid_url": "URL має починатися з http:// або https://",
-            "invalid_scan_interval": "Інтервал опитування — не менше 1 секунди."
+      "invalid_scan_interval": "Інтервал опитування — не менше 10 секунд.",
+      "license_required": "API v2 потребує ліцензії A-Parser Enterprise."
     },
     "abort": {
       "already_configured": "Цей сервер A-Parser уже налаштовано."
@@ -31,7 +32,7 @@
       }
     },
     "error": {
-      "invalid_scan_interval": "Інтервал опитування — не менше 1 секунди."
+      "invalid_scan_interval": "Інтервал опитування — не менше 10 секунд."
     }
   },
   "entity": {
@@ -49,12 +50,150 @@
       },
       "task": {
         "name": "Завдання {task_id}"
+      },
+      "active_threads": {
+        "name": "Потоки"
+      },
+      "proxy_checker_threads": {
+        "name": "Потоки перевірки проксі"
+      },
+      "server_working_tasks": {
+        "name": "Завдання в роботі"
+      },
+      "tasks_in_queue": {
+        "name": "Завдання в черзі"
+      },
+      "parsers_count": {
+        "name": "Парсери"
+      },
+      "load": {
+        "name": "Навантаження"
+      },
+      "proxies_alive": {
+        "name": "Живі проксі"
+      },
+      "completed_tasks": {
+        "name": "Завершені завдання"
+      },
+      "scheduler_active": {
+        "name": "Активні в планувальнику"
       }
     },
     "button": {
       "update": {
-        "name": "Оновити",
-        "description": "Завантажує останню збірку A-Parser і перезапускає сервіс (може тривати 1–3 хвилини)."
+        "name": "Оновити"
+      },
+      "restart": {
+        "name": "Перезапустити"
+      }
+    },
+    "switch": {
+      "proxy_checker": {
+        "name": "Проксі-чекер {name}"
+      },
+      "schedule": {
+        "name": "Розклад {name}"
+      }
+    }
+  },
+  "services": {
+    "task_control": {
+      "name": "Керування завданням",
+      "description": "Запуск, продовження, пауза, зупинка чи видалення завдання (tasks.control). Лише адміністратор.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Сервер",
+          "description": "Запис інтеграції A-Parser; можна не вказувати, якщо сервер один."
+        },
+        "task_id": {
+          "name": "ID завдання",
+          "description": "Номер завдання A-Parser."
+        },
+        "command": {
+          "name": "Команда",
+          "description": "Що зробити із завданням."
+        }
+      }
+    },
+    "task_results": {
+      "name": "Результати завдання",
+      "description": "Початок файлу результатів завдання (tasks.getResults). Лише адміністратор.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Сервер",
+          "description": "Запис інтеграції A-Parser; можна не вказувати, якщо сервер один."
+        },
+        "task_id": {
+          "name": "ID завдання",
+          "description": "Номер завдання A-Parser."
+        },
+        "max_lines": {
+          "name": "Рядків",
+          "description": "Скільки рядків повернути (1–5000)."
+        },
+        "max_bytes": {
+          "name": "Байтів",
+          "description": "Скільки байтів повернути (256–500000)."
+        }
+      }
+    },
+    "request_run": {
+      "name": "Одиночний запит",
+      "description": "Виконати один запит парсером і повернути результат (requests.run). Лише адміністратор.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Сервер",
+          "description": "Запис інтеграції A-Parser; можна не вказувати, якщо сервер один."
+        },
+        "parser": {
+          "name": "Парсер",
+          "description": "Назва парсера, напр. SE::Google."
+        },
+        "query": {
+          "name": "Запит",
+          "description": "Що шукати."
+        },
+        "preset": {
+          "name": "Пресет",
+          "description": "Пресет парсера."
+        },
+        "config_preset": {
+          "name": "Пресет налаштувань",
+          "description": "Пресет конфігурації."
+        },
+        "raw_results": {
+          "name": "Сирі результати",
+          "description": "Повернути результати як дані, а не текст."
+        }
+      }
+    },
+    "api_call": {
+      "name": "Виклик API",
+      "description": "Будь-який метод API v2 (напр. scheduler.list, tasks.create, presets.get, proxies.restartChecker). Лише адміністратор; змінює спільний сервер — обережно.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Сервер",
+          "description": "Запис інтеграції A-Parser; можна не вказувати, якщо сервер один."
+        },
+        "action": {
+          "name": "Метод",
+          "description": "Назва методу: домен.метод."
+        },
+        "data": {
+          "name": "Параметри",
+          "description": "Об'єкт data для методу (див. a-parser.com/docs/api/methods)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "task_command": {
+      "options": {
+        "start": "Запустити",
+        "resume": "Продовжити",
+        "pause": "Пауза",
+        "stop": "Зупинити",
+        "delete": "Видалити"
       }
     }
   }

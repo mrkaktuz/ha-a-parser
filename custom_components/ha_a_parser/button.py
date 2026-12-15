@@ -1,4 +1,4 @@
-"""Button platform for A-Parser."""
+"""Button platform for A-Parser (admin only)."""
 
 from __future__ import annotations
 
@@ -12,8 +12,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import AParserApiError
 from .const import API_TIMEOUT_UPDATE, DOMAIN
-from .coordinator import AParserCoordinator
-from .helpers import a_parser_device_info
+from .helpers import AParserEntity, async_require_admin
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,42 +23,36 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up buttons."""
-    coordinator: AParserCoordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
-    async_add_entities([AParserUpdateButton(coordinator, entry)])
+    coordinator = hass.data[DOMAIN][entry.entry_id]["coordinator"]
+    async_add_entities(
+        [
+            AParserActionButton(coordinator, entry, "update", "server.update"),
+            AParserActionButton(coordinator, entry, "restart", "server.restart"),
+        ]
+    )
 
 
-class AParserUpdateButton(ButtonEntity):
-    """Trigger A-Parser self-update (restarts the service)."""
+class AParserActionButton(AParserEntity, ButtonEntity):
+    """Server-wide action: update (downloads a build, restarts) or restart."""
 
-    _attr_has_entity_name = True
-    _attr_translation_key = "update"
-
-    def __init__(
-        self,
-        coordinator: AParserCoordinator,
-        entry: ConfigEntry,
-    ) -> None:
-        self._coordinator = coordinator
-        self._entry = entry
-        self._attr_unique_id = f"{entry.entry_id}_update"
+    def __init__(self, coordinator, entry, key: str, action: str) -> None:
+        super().__init__(coordinator, entry, key)
+        self._action = action
+        self._attr_translation_key = key
+        # Restart is rarely needed and affects everyone using the server.
+        self._attr_entity_registry_enabled_default = key != "restart"
+        self._attr_icon = "mdi:update" if key == "update" else "mdi:restart"
 
     @property
-    def device_info(self):
-        return a_parser_device_info(
-            self._entry,
-            self._coordinator.data.get("server_version")
-            if self._coordinator.data
-            else None,
-        )
+    def available(self) -> bool:
+        return True  # usable even while the coordinator sees the server as down
 
     async def async_press(self) -> None:
+        await async_require_admin(self.hass, self._context)
+        _LOGGER.info("A-Parser: %s requested", self._action)
         try:
-            await self._coordinator.api.async_request(
-                self.hass,
-                "update",
-                timeout_seconds=API_TIMEOUT_UPDATE,
+            await self.coordinator.api.async_request(
+                self.hass, self._action, timeout_seconds=API_TIMEOUT_UPDATE
             )
         except AParserApiError as err:
-            _LOGGER.error("Update failed: %s", err)
-            msg = f"Update failed: {err}"
-            raise HomeAssistantError(msg) from err
+            raise HomeAssistantError(f"A-Parser {self._action} failed: {err}") from err

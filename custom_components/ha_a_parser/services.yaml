@@ -1,0 +1,95 @@
+task_control:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_a_parser
+    task_id:
+      required: true
+      example: 12345
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+    command:
+      required: true
+      selector:
+        select:
+          translation_key: task_command
+          options:
+            - start
+            - resume
+            - pause
+            - stop
+            - delete
+task_results:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_a_parser
+    task_id:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+    max_lines:
+      default: 200
+      selector:
+        number:
+          min: 1
+          max: 5000
+          mode: box
+    max_bytes:
+      default: 32768
+      selector:
+        number:
+          min: 256
+          max: 500000
+          mode: box
+request_run:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_a_parser
+    parser:
+      required: true
+      example: "SE::Google"
+      selector:
+        text:
+    query:
+      required: true
+      example: "home assistant"
+      selector:
+        text:
+    preset:
+      default: default
+      selector:
+        text:
+    config_preset:
+      default: default
+      selector:
+        text:
+    raw_results:
+      default: false
+      selector:
+        boolean:
+api_call:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: ha_a_parser
+    action:
+      required: true
+      example: "scheduler.list"
+      selector:
+        text:
+    data:
+      example: '{"status": "completed", "page": 1}'
+      selector:
+        object:

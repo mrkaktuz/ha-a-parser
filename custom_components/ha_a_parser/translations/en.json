@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "A-Parser",
-        "description": "Enter your A-Parser server URL (e.g. http://192.168.1.10:9091), API password (optional), and polling interval.",
+        "description": "Enter your A-Parser server URL (e.g. http://192.168.1.10:9091), API password, and polling interval. Requires an Enterprise license (API v2).",
         "data": {
           "url": "Server URL",
           "password": "API password",
@@ -12,10 +12,11 @@
       }
     },
     "error": {
-      "cannot_connect": "Could not reach the server or API did not respond with pong.",
+      "cannot_connect": "Could not reach the server's API v2.",
       "invalid_auth": "Invalid password or access denied.",
       "invalid_url": "URL must start with http:// or https://",
-            "invalid_scan_interval": "Polling interval must be at least 1 second."
+      "invalid_scan_interval": "Polling interval must be at least 10 seconds.",
+      "license_required": "API v2 requires an A-Parser Enterprise license."
     },
     "abort": {
       "already_configured": "This A-Parser server is already configured."
@@ -31,7 +32,7 @@
       }
     },
     "error": {
-      "invalid_scan_interval": "Polling interval must be at least 1 second."
+      "invalid_scan_interval": "Polling interval must be at least 10 seconds."
     }
   },
   "entity": {
@@ -49,12 +50,150 @@
       },
       "task": {
         "name": "Task {task_id}"
+      },
+      "active_threads": {
+        "name": "Threads"
+      },
+      "proxy_checker_threads": {
+        "name": "Proxy checker threads"
+      },
+      "server_working_tasks": {
+        "name": "Working tasks"
+      },
+      "tasks_in_queue": {
+        "name": "Tasks in queue"
+      },
+      "parsers_count": {
+        "name": "Parsers"
+      },
+      "load": {
+        "name": "Load"
+      },
+      "proxies_alive": {
+        "name": "Alive proxies"
+      },
+      "completed_tasks": {
+        "name": "Completed tasks"
+      },
+      "scheduler_active": {
+        "name": "Active schedules"
       }
     },
     "button": {
       "update": {
-        "name": "Update",
-        "description": "Downloads the latest A-Parser build and restarts the service (may take 1–3 minutes)."
+        "name": "Update"
+      },
+      "restart": {
+        "name": "Restart"
+      }
+    },
+    "switch": {
+      "proxy_checker": {
+        "name": "Proxy checker {name}"
+      },
+      "schedule": {
+        "name": "Schedule {name}"
+      }
+    }
+  },
+  "services": {
+    "task_control": {
+      "name": "Control task",
+      "description": "Start, resume, pause, stop or delete a task (tasks.control). Admin only.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Server",
+          "description": "A-Parser config entry; optional when only one server is configured."
+        },
+        "task_id": {
+          "name": "Task ID",
+          "description": "A-Parser task ID."
+        },
+        "command": {
+          "name": "Command",
+          "description": "What to do with the task."
+        }
+      }
+    },
+    "task_results": {
+      "name": "Task results",
+      "description": "Preview of a task's results file (tasks.getResults). Admin only.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Server",
+          "description": "A-Parser config entry; optional when only one server is configured."
+        },
+        "task_id": {
+          "name": "Task ID",
+          "description": "A-Parser task ID."
+        },
+        "max_lines": {
+          "name": "Max lines",
+          "description": "Lines to return (1–5000)."
+        },
+        "max_bytes": {
+          "name": "Max bytes",
+          "description": "Bytes to return (256–500000)."
+        }
+      }
+    },
+    "request_run": {
+      "name": "Single request",
+      "description": "Run one query with a parser and return the result (requests.run). Admin only.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Server",
+          "description": "A-Parser config entry; optional when only one server is configured."
+        },
+        "parser": {
+          "name": "Parser",
+          "description": "Parser name, e.g. SE::Google."
+        },
+        "query": {
+          "name": "Query",
+          "description": "Query to run."
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "Parser preset."
+        },
+        "config_preset": {
+          "name": "Config preset",
+          "description": "Config preset."
+        },
+        "raw_results": {
+          "name": "Raw results",
+          "description": "Return structured results instead of text."
+        }
+      }
+    },
+    "api_call": {
+      "name": "API call",
+      "description": "Any API v2 method (e.g. scheduler.list, tasks.create, presets.get, proxies.restartChecker). Admin only; changes the shared server — use with care.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Server",
+          "description": "A-Parser config entry; optional when only one server is configured."
+        },
+        "action": {
+          "name": "Action",
+          "description": "Method name: domain.method."
+        },
+        "data": {
+          "name": "Data",
+          "description": "The method's data object (see a-parser.com/docs/api/methods)."
+        }
+      }
+    }
+  },
+  "selector": {
+    "task_command": {
+      "options": {
+        "start": "Start",
+        "resume": "Resume",
+        "pause": "Pause",
+        "stop": "Stop",
+        "delete": "Delete"
       }
     }
   }

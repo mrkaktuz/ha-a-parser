@@ -16,7 +16,13 @@ from homeassistant.helpers.selector import (
     NumberSelectorMode,
 )
 
-from .api import AParserApi, AParserApiError, AParserAuthError, normalize_api_url
+from .api import (
+    AParserApi,
+    AParserApiError,
+    AParserAuthError,
+    AParserLicenseError,
+    normalize_api_url,
+)
 from .const import (
     CONF_PASSWORD,
     CONF_SCAN_INTERVAL,
@@ -61,28 +67,27 @@ class AParserConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 elif scan < MIN_SCAN_INTERVAL:
                     errors["base"] = "invalid_scan_interval"
                 else:
-                    api = AParserApi(normalize_api_url(url), password)
+                    api = AParserApi(url, password)
                     try:
-                        pong = await api.async_request(self.hass, "ping")
+                        await api.async_request(self.hass, "server.ping")
                     except AParserAuthError:
                         errors["base"] = "invalid_auth"
+                    except AParserLicenseError:
+                        errors["base"] = "license_required"
                     except AParserApiError:
                         errors["base"] = "cannot_connect"
                     else:
-                        if pong != "pong":
-                            errors["base"] = "cannot_connect"
-                        else:
-                            data = {
-                                CONF_URL: url,
-                                CONF_PASSWORD: password,
-                                CONF_SCAN_INTERVAL: scan,
-                            }
-                            await self.async_set_unique_id(_unique_id_from_url(url))
-                            self._abort_if_unique_id_configured(updates=data)
-                            return self.async_create_entry(
-                                title=_title_from_url(url),
-                                data=data,
-                            )
+                        data = {
+                            CONF_URL: url,
+                            CONF_PASSWORD: password,
+                            CONF_SCAN_INTERVAL: scan,
+                        }
+                        await self.async_set_unique_id(_unique_id_from_url(url))
+                        self._abort_if_unique_id_configured(updates=data)
+                        return self.async_create_entry(
+                            title=_title_from_url(url),
+                            data=data,
+                        )
 
         return self.async_show_form(
             step_id="user",
@@ -111,14 +116,11 @@ class AParserConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
     ) -> AParserOptionsFlowHandler:
-        return AParserOptionsFlowHandler(config_entry)
+        return AParserOptionsFlowHandler()
 
 
 class AParserOptionsFlowHandler(config_entries.OptionsFlow):
     """Options: polling interval."""
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        self.config_entry = config_entry
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
